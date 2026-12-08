@@ -230,6 +230,45 @@ private slots:
         QVERIFY(opener.receiver.isNull());
     }
 
+    void exclusivePlayersCancelOlderPendingPreparationAcrossOpeners()
+    {
+        class DeferredOpener : public StateOpener {
+        public:
+            bool exclusivePlayback() const override { return true; }
+            int pending = 0, cancelled = 0;
+            QPointer<QObject> receiver;
+            CancelOpen openAsync(QUrl, QObject *owner, OpenDone) override
+            {
+                ++pending;
+                receiver = owner;
+                return [this] { ++cancelled; };
+            }
+        } first, second;
+        QWidget host;
+        auto *audio = ITEVideoController::createPlayer(QUrl("test:audio"), &first, &host,
+                                                       {}, 0, true, true, false);
+        auto *video = ITEVideoController::createPlayer(QUrl("test:video"), &second, &host,
+                                                       {}, 0, false, false, false);
+        auto *audioPlay = audio->findChild<QToolButton *>("qite-video-play");
+        auto *videoPlay = video->findChild<QToolButton *>("qite-video-play");
+        QVERIFY(audioPlay && videoPlay);
+        audioPlay->click();
+        QCOMPARE(first.pending, 1);
+        QVERIFY(first.receiver);
+        videoPlay->click();
+        QCOMPARE(first.cancelled, 1);
+        QVERIFY(first.receiver.isNull());
+        QVERIFY(audioPlay->isEnabled());
+        QVERIFY(!audio->findChild<QMediaPlayer *>());
+        QCOMPARE(second.pending, 1);
+        QVERIFY(second.receiver);
+        audioPlay->click();
+        QCOMPARE(second.cancelled, 1);
+        QVERIFY(second.receiver.isNull());
+        QCOMPARE(first.pending, 2);
+        QVERIFY(first.receiver);
+    }
+
     void standalonePlayerSupportsFrameClicksAndReadableTransportIcons()
     {
         StateOpener opener;
