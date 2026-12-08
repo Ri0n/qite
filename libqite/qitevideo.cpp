@@ -1317,7 +1317,7 @@ QIcon ITEVideoController::fullscreenIcon(const QPalette &palette, bool inward)
 
 QWidget *ITEVideoController::createPlayer(const QUrl &url, ITEMediaOpener *opener, QWidget *parent,
                                           std::function<void()> fullscreen, qint64 position,
-                                          bool audioPresentation, bool compactInlineAudio)
+                                          bool audioPresentation, bool compactInlineAudio, bool autoPlay)
 {
     QTextCharFormat format;
     format.setProperty(Source, url);
@@ -1326,7 +1326,8 @@ QWidget *ITEVideoController::createPlayer(const QUrl &url, ITEMediaOpener *opene
     auto widget = new VideoPlayer(format, parent, nullptr, {}, audioPresentation, compactInlineAudio);
     widget->setHostFullscreen(std::move(fullscreen));
     widget->setInitialPosition(position);
-    QTimer::singleShot(0, widget, [widget] { widget->startPlayback(); });
+    if (autoPlay)
+        QTimer::singleShot(0, widget, [widget] { widget->startPlayback(); });
     return widget;
 }
 

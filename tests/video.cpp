@@ -206,7 +206,14 @@ private slots:
         } opener;
         QWidget host;
         int     fullscreen = 0;
-        auto    player = ITEVideoController::createPlayer(QUrl("test:video"), &opener, &host, [&] { ++fullscreen; });
+        auto    player = ITEVideoController::createPlayer(QUrl("test:video"), &opener, &host, [&] { ++fullscreen; },
+                                                           0, false, false, false);
+        QCoreApplication::processEvents();
+        QCOMPARE(opener.pending, 0);
+        QVERIFY(!player->findChild<QMediaPlayer *>());
+        auto* initialPlay = player->findChild<QToolButton *>("qite-video-play");
+        QVERIFY(initialPlay);
+        initialPlay->click();
         QTRY_COMPARE(opener.pending, 1);
         QVERIFY(!player->findChild<QLabel *>("qite-video-loading")->isHidden());
         auto *fullscreenButton = player->findChild<QToolButton *>("qite-video-fullscreen-button");
