@@ -671,8 +671,6 @@ public:
         mediaState = opener ? opener->mediaState(source) : nullptr;
         if (mediaState)
             connect(mediaState, &ITEMediaState::changed, this, [this] {
-                if (time && mediaState && mediaState->sourceError().isEmpty() && !inputFailed)
-                    updateTime();
                 if (player && mediaState && !mediaState->sourceError().isEmpty()) {
                     static_cast<ITEMediaPlayer *>(player)->abortInput();
                     player->stop();
@@ -686,8 +684,13 @@ public:
         row->addWidget(slider, 1);
         time = new QLabel(mediaState && mediaState->duration() > 0
                               ? mediaClock(mediaState->duration()) : QStringLiteral("–:––"), controls);
-        if (mediaState)
+        if (mediaState) {
             slider->setMediaDuration(mediaState->duration());
+            connect(mediaState, &ITEMediaState::durationChanged, this, [this] {
+                if (!inputFailed)
+                    updateTime();
+            });
+        }
         time->setObjectName(QStringLiteral("qite-video-duration"));
         // A QTextEdit stylesheet may override child palettes. Give the time an
         // explicit foreground on our opaque black background as well.

@@ -26,7 +26,7 @@ public:
     {
         if (milliseconds >= 0 && duration_ != milliseconds) {
             duration_ = milliseconds;
-            emit changed();
+            emit durationChanged(milliseconds);
         }
     }
     const Ranges &cachedRanges() const { return ranges_; }
@@ -51,6 +51,7 @@ public:
 
 signals:
     void changed();
+    void durationChanged(qint64 milliseconds);
 
 private:
     qint64 duration_ = 0;
