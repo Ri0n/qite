@@ -94,3 +94,5 @@ The fixture is generated test content (no third-party media):
 ```
 ffmpeg -f lavfi -i testsrc2=size=160x90:rate=30 -t 2 -an -c:v libvpx -b:v 80k tests/data/test.webm
 ```
+
+Hosts can seed `ITEMediaState::duration()` (milliseconds) from cached metadata before opening a source. Positive decoder-reported durations update that shared state; unknown decoder duration does not discard the host's known value. This does not enable seeking before a decoder is ready.

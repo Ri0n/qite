@@ -20,6 +20,15 @@ public:
     enum class TransferStatus { Waiting, Transferring, Paused, Failed, Complete };
     explicit ITEMediaState(QObject *parent = nullptr) : QObject(parent) { }
 
+    // Decoder metadata survives player recreation while the host retains the state.
+    qint64 duration() const { return duration_; }
+    void setDuration(qint64 milliseconds)
+    {
+        if (milliseconds >= 0 && duration_ != milliseconds) {
+            duration_ = milliseconds;
+            emit changed();
+        }
+    }
     const Ranges &cachedRanges() const { return ranges_; }
     bool          downloading() const { return downloading_; }
     qreal         downloadProgress() const { return progress_; } // -1 means unknown
@@ -44,6 +53,7 @@ signals:
     void changed();
 
 private:
+    qint64 duration_ = 0;
     Ranges  ranges_;
     bool    downloading_ = false;
     qreal   progress_    = -1;

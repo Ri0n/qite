@@ -671,6 +671,8 @@ public:
         mediaState = opener ? opener->mediaState(source) : nullptr;
         if (mediaState)
             connect(mediaState, &ITEMediaState::changed, this, [this] {
+                if (time && mediaState && mediaState->sourceError().isEmpty() && !inputFailed)
+                    updateTime();
                 if (player && mediaState && !mediaState->sourceError().isEmpty()) {
                     static_cast<ITEMediaPlayer *>(player)->abortInput();
                     player->stop();
@@ -682,7 +684,10 @@ public:
         slider->setEnabled(false);
         slider->setAccessibleName(ITEVideoController::tr("Video position"));
         row->addWidget(slider, 1);
-        time = new QLabel(QStringLiteral("–:––"), controls);
+        time = new QLabel(mediaState && mediaState->duration() > 0
+                              ? mediaClock(mediaState->duration()) : QStringLiteral("–:––"), controls);
+        if (mediaState)
+            slider->setMediaDuration(mediaState->duration());
         time->setObjectName(QStringLiteral("qite-video-duration"));
         // A QTextEdit stylesheet may override child palettes. Give the time an
         // explicit foreground on our opaque black background as well.
@@ -1150,7 +1155,11 @@ private:
                 }
                 updateTime();
             });
-            connect(player, &QMediaPlayer::durationChanged, this, [this](qint64) { updateTime(); });
+            connect(player, &QMediaPlayer::durationChanged, this, [this](qint64 duration) {
+                if (mediaState && duration > 0)
+                    mediaState->setDuration(duration);
+                updateTime();
+            });
             if (opener) {
                 buffering->show();
                 button->setEnabled(false);
@@ -1178,8 +1187,8 @@ private:
 
     void updateTime()
     {
-        const qint64 duration = player ? player->duration() : 0;
-        const qint64 position = player ? player->position() : 0;
+        const qint64 decoded = player ? player->duration() : 0;
+        const qint64 duration = decoded > 0 ? decoded : mediaState ? mediaState->duration() : 0;
         time->setText(duration > 0 ? mediaClock(duration) : QStringLiteral("–:––"));
         slider->setMediaDuration(duration);
     }
