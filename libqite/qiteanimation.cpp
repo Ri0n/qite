@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace {
@@ -27,7 +28,9 @@ struct Animation {
     QByteArray format;
     std::unique_ptr<QImageReader> reader;
     QImage frame;
-    std::map<SizeKey, QPixmap> pixmaps;
+    struct CachedPixmap { QPixmap frame; int users = 0; };
+    std::map<SizeKey, CachedPixmap> pixmaps;
+    std::set<ITEAnimationScheduler::Subscription> listeners;
     int frames = 0;
     int index = 0;
     int loops = 0;
@@ -82,7 +85,7 @@ struct Animation {
         }
         frame = nextFrame;
         for (auto &item : pixmaps)
-            item.second = scaled(item.first);
+            item.second.frame = scaled(item.first);
         const int delay = qMax(MinimumDelayMs, reader->nextImageDelay());
         // Stay on the monotonic timeline in ordinary conditions. After a
         // long stall, don't execute a burst of obsolete frame decodes.
@@ -141,10 +144,11 @@ public:
         for (const auto &key : due) {
             // Copy identities, not iterators: visibility and frame callbacks
             // can synchronously remove listeners or destroy another view.
-            std::vector<Subscription> listeners;
-            for (const auto &item : subscriptions)
-                if (item.second.key == key)
-                    listeners.push_back(item.first);
+            const auto animation = animations.find(key);
+            if (animation == animations.end())
+                continue;
+            const std::vector<Subscription> listeners(animation->second.listeners.begin(),
+                                                       animation->second.listeners.end());
             for (const auto id : listeners) {
                 const auto it = subscriptions.find(id);
                 if (it == subscriptions.end())
@@ -222,10 +226,12 @@ ITEAnimationScheduler::Subscription ITEAnimationScheduler::subscribe(
         it = d->animations.emplace(key, std::move(animation)).first;
     }
     const auto output = sizeKey(size);
-    if (it->second.pixmaps.find(output) == it->second.pixmaps.end())
-        it->second.pixmaps.emplace(output, it->second.scaled(output));
+    auto &cached = it->second.pixmaps[output];
+    if (cached.users++ == 0)
+        cached.frame = it->second.scaled(output);
 
     const Subscription id = ++d->nextId;
+    it->second.listeners.insert(id);
     Listener listener{key, output, owner, std::move(changed), std::move(visible), {}};
     listener.destroyed = connect(owner, &QObject::destroyed, this, [this, id] { unsubscribe(id); });
     d->subscriptions.emplace(id, std::move(listener));
@@ -244,21 +250,18 @@ void ITEAnimationScheduler::unsubscribe(Subscription id)
     disconnect(found->second.destroyed);
     d->subscriptions.erase(found);
 
-    bool hasSource = false;
-    bool hasSize = false;
-    for (const auto &item : d->subscriptions) {
-        if (item.second.key != key)
-            continue;
-        hasSource = true;
-        if (item.second.size == size) {
-            hasSize = true;
-            break;
+    const auto animation = d->animations.find(key);
+    if (animation != d->animations.end()) {
+        auto &entry = animation->second;
+        entry.listeners.erase(id);
+        if (entry.listeners.empty()) {
+            d->animations.erase(animation);
+        } else {
+            const auto cached = entry.pixmaps.find(size);
+            if (cached != entry.pixmaps.end() && --cached->second.users == 0)
+                entry.pixmaps.erase(cached);
         }
     }
-    if (!hasSource)
-        d->animations.erase(key);
-    else if (!hasSize)
-        d->animations.at(key).pixmaps.erase(size);
     d->arm();
 }
 
@@ -267,7 +270,7 @@ QPixmap ITEAnimationScheduler::pixmap(Subscription id) const
     const auto it = d->subscriptions.find(id);
     if (it == d->subscriptions.end())
         return {};
-    return d->animations.at(it->second.key).pixmaps.at(it->second.size);
+    return d->animations.at(it->second.key).pixmaps.at(it->second.size).frame;
 }
 
 int ITEAnimationScheduler::activeAnimationCount() const { return int(d->animations.size()); }
