@@ -1152,7 +1152,7 @@ private:
         }
         if (player && (retry || reopen || (opener && player->mediaStatus() == QMediaPlayer::EndOfMedia))) {
             if (paused && opener && player->position() > 0)
-                initialPosition = player->position();
+                resumePosition = player->position();
             delete player;
             player = nullptr;
             stream = nullptr;
@@ -1203,6 +1203,13 @@ private:
                 }
             });
             connect(player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
+                // GStreamer may report seekable while preroll is still
+                // resetting the clock. Seek on the first advancing tick,
+                // before updating the slider, and consume it before reentry.
+                if (resumePosition > 0 && position > 0 && player->isSeekable()) {
+                    player->setPosition(std::exchange(resumePosition, qint64(0)));
+                    return;
+                }
                 if (!slider->isSliderDown()) {
                     const QSignalBlocker blocker(slider);
                     slider->setValue(player->duration() > 0 ? int(position * 10000 / player->duration()) : 0);
@@ -1318,6 +1325,7 @@ private:
     QLabel                      *buffering;
     std::function<void()>        externalFullscreen;
     qint64                       initialPosition = 0;
+    qint64                       resumePosition  = 0;
     bool                         inputFailed     = false;
     QElapsedTimer                pausedSince;
 

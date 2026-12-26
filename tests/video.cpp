@@ -1541,7 +1541,8 @@ private slots:
         auto second = edit.findChild<QMediaPlayer *>();
         QVERIFY(second);
         QTRY_VERIFY(second->isSeekable() && second->position() > 0);
-        QVERIFY(second->position() >= resumeAt - 100);
+        QVERIFY2(second->position() >= resumeAt - 100,
+                 qPrintable(QStringLiteral("Resumed at %1 ms, expected %2 ms").arg(second->position()).arg(resumeAt)));
         QTRY_VERIFY(second->position() > resumeAt + 100);
     }
 
