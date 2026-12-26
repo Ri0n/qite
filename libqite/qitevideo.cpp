@@ -802,6 +802,7 @@ public:
         });
         connect(button, &QToolButton::clicked, this, [this] { toggle(); });
         auto seek = [this] {
+            resumePosition = 0;
             if (player && player->isSeekable())
                 player->setPosition(player->duration() * slider->value() / 10000);
         };
@@ -1152,7 +1153,7 @@ private:
         }
         if (player && (retry || reopen || (opener && player->mediaStatus() == QMediaPlayer::EndOfMedia))) {
             if (paused && opener && player->position() > 0)
-                initialPosition = player->position();
+                resumePosition = player->position();
             delete player;
             player = nullptr;
             stream = nullptr;
@@ -1203,6 +1204,13 @@ private:
                 }
             });
             connect(player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
+                // GStreamer can reset an early seek during preroll. Wait
+                // for the replacement decoder's clock, then consume the
+                // target before setPosition can reenter this callback.
+                if (resumePosition > 0 && position > 0 && player->isSeekable()) {
+                    player->setPosition(std::exchange(resumePosition, qint64(0)));
+                    return;
+                }
                 if (!slider->isSliderDown()) {
                     const QSignalBlocker blocker(slider);
                     slider->setValue(player->duration() > 0 ? int(position * 10000 / player->duration()) : 0);
@@ -1318,6 +1326,7 @@ private:
     QLabel                      *buffering;
     std::function<void()>        externalFullscreen;
     qint64                       initialPosition = 0;
+    qint64                       resumePosition  = 0;
     bool                         inputFailed     = false;
     QElapsedTimer                pausedSince;
 
