@@ -8,6 +8,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QBuffer>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QHelpEvent>
 #include <QLabel>
@@ -1541,9 +1542,17 @@ private slots:
         auto second = edit.findChild<QMediaPlayer *>();
         QVERIFY(second);
         QTRY_VERIFY(second->isSeekable() && second->position() > 0);
-        QVERIFY2(second->position() >= resumeAt - 100,
-                 qPrintable(QStringLiteral("Resumed at %1 ms, expected %2 ms").arg(second->position()).arg(resumeAt)));
+        // The backend can briefly report its preroll clock before the seek
+        // takes effect. Normal playback from zero must not pass this check.
+        QElapsedTimer elapsed;
+        elapsed.start();
         QTRY_VERIFY(second->position() > resumeAt + 100);
+        const qint64 elapsedMs = elapsed.elapsed();
+        second->pause();
+        edit.clear();
+        QTRY_VERIFY(edit.findChildren<QMediaPlayer *>().isEmpty());
+        QVERIFY2(elapsedMs < resumeAt - 200,
+                 qPrintable(QStringLiteral("No seek to %1 ms, elapsed %2 ms").arg(resumeAt).arg(elapsedMs)));
     }
 
     void replayLooksUpCompletedLocalFile()
