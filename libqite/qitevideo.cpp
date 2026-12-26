@@ -13,6 +13,7 @@
 #include <QAudioOutput>
 #endif
 #include <QCloseEvent>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMediaPlayer>
@@ -1113,6 +1114,10 @@ private:
             player->pause();
             return;
         }
+        if (playing)
+            pausedSince.invalidate();
+        else
+            pausedSince.start();
         updateState(playing);
     }
 
@@ -1120,6 +1125,7 @@ private:
     {
         if ((requiresOpener && !opener) || preparingInput)
             return;
+        bool paused = false;
         // An already-playing stream must pause without entering error recovery.
         // A video-decoder error may coexist with working audio playback.
         if (player) {
@@ -1132,17 +1138,21 @@ private:
                 pause();
                 return;
             }
-            if (playbackState == QMediaPlayer::PausedState) {
-                claimPlayback();
-                player->play();
-                return;
-            }
+            paused = playbackState == QMediaPlayer::PausedState;
         }
         claimPlayback();
         const bool retry = player
             && (inputFailed || player->error() != QMediaPlayer::NoError
                 || (mediaState && !mediaState->sourceError().isEmpty()));
-        if (player && (retry || (opener && player->mediaStatus() == QMediaPlayer::EndOfMedia))) {
+        const bool reopen = paused && opener && !retry
+            && opener->reopenOnResume(originalSource, stream, pausedSince.isValid() ? pausedSince.elapsed() : 0);
+        if (paused && !retry && !reopen) {
+            player->play();
+            return;
+        }
+        if (player && (retry || reopen || (opener && player->mediaStatus() == QMediaPlayer::EndOfMedia))) {
+            if (paused && opener && player->position() > 0)
+                initialPosition = player->position();
             delete player;
             player = nullptr;
             stream = nullptr;
@@ -1309,6 +1319,7 @@ private:
     std::function<void()>        externalFullscreen;
     qint64                       initialPosition = 0;
     bool                         inputFailed     = false;
+    QElapsedTimer                pausedSince;
 
     void attachInput(QIODevice *input, const QUrl &resolved)
     {
