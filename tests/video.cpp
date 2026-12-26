@@ -1491,6 +1491,16 @@ private slots:
         public:
             bool expired = false;
             int retries = 0;
+#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
+            // Psi uses URL inputs with GStreamer and seekable devices with
+            // FFmpeg. Resolve the test URL locally instead of running a proxy.
+            QIODevice *open(QUrl &url) override
+            {
+                ++opens;
+                url = QUrl::fromLocalFile(QStringLiteral(QITE_TEST_VIDEO));
+                return nullptr;
+            }
+#endif
             void abort(QIODevice *stream) override
             {
                 QCOMPARE(stream, device.data());
@@ -1536,8 +1546,10 @@ private slots:
         button->click();
         QVERIFY(first.isNull());
         QTRY_COMPARE(opener.opens, 2);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         QCOMPARE(opener.aborts, 1);
         QCOMPARE(opener.closes, 1);
+#endif
         QCOMPARE(opener.retries, 0);
         auto second = edit.findChild<QMediaPlayer *>();
         QVERIFY(second);
